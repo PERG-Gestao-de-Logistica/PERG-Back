@@ -7,6 +7,8 @@ namespace Perg.Api.DTOs.PedidosDto
         public Guid Id { get; set; }
         public int NumeroPedido { get; set; }
         public string? NumeroExterno { get; set; }
+        // Manual, Planilha ou Api (a tela mostra um selo nos que vieram da integração)
+        public CanalPedido Canal { get; set; }
         public StatusPedido Status { get; set; }
         public ModalidadePedido Modalidade { get; set; }
         public string ClienteNome { get; set; } = string.Empty;

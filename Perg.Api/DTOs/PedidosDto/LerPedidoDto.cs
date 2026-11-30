@@ -7,6 +7,8 @@ namespace Perg.Api.DTOs.PedidosDto
         public Guid Id { get; set; }
         public int NumeroPedido { get; set; }
         public string? NumeroExterno { get; set; }
+        // Id do pedido no sistema da loja (pedidos da integração e da planilha)
+        public string? IdExterno { get; set; }
         public CanalPedido Canal { get; set; }
         public ModalidadePedido Modalidade { get; set; }
         public StatusPedido Status { get; set; }
