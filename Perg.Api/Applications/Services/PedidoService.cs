@@ -58,6 +58,7 @@ namespace Perg.Api.Applications.Services
 
             var (itens, total) = _repository.Listar(filtro.Status, filtro.Situacao, agora, fimDoDia,
                 criadoDesde, criadoAte, filtro.Busca, pagina, tamanhoPagina);
+            Dictionary<Guid, EntregaPedidoDto> entregas = _repository.ObterEntregas(itens.Select(p => p.Id).ToList(), LimiteAvaliacao);
 
             return new ListaPaginadaDto<LerPedidoResumoDto>
             {
@@ -84,7 +85,8 @@ namespace Perg.Api.Applications.Services
                     CriadoEm = p.CriadoEm,
                     Pronto = d.Pronto,
                     Problemas = d.Problemas,
-                    Avisos = d.Avisos
+                    Avisos = d.Avisos,
+                    Entrega = entregas.GetValueOrDefault(p.Id)
                 };
                 }).ToList(),
                 Total = total,
@@ -534,6 +536,9 @@ namespace Perg.Api.Applications.Services
             return new Diagnostico(pronto, problemas, avisos);
         }
 
+        // Mesmo prazo do AvaliacaoService: a loja avalia rotas concluídas há até 30 dias
+        private static DateTime LimiteAvaliacao => DateTime.UtcNow.AddDays(-30);
+
         private LerPedidoDto ComDiagnostico(Pedido pedido)
         {
             LerPedidoDto dto = ParaDto(pedido);
@@ -545,6 +550,7 @@ namespace Perg.Api.Applications.Services
             dto.Pronto = d.Pronto;
             dto.Problemas = d.Problemas;
             dto.Avisos = d.Avisos;
+            dto.Entrega = _repository.ObterEntregas(new List<Guid> { pedido.Id }, LimiteAvaliacao).GetValueOrDefault(pedido.Id);
             return dto;
         }
 

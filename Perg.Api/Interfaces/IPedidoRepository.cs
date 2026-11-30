@@ -1,10 +1,14 @@
 using Perg.Api.Domains;
 using Perg.Api.Domains.Enums;
+using Perg.Api.DTOs.PedidosDto;
 
 namespace Perg.Api.Interfaces
 {
     public interface IPedidoRepository
     {
+        // Entregador, rota e avaliação de cada pedido (para a lista e o detalhe)
+        Dictionary<Guid, EntregaPedidoDto> ObterEntregas(List<Guid> pedidoIds, DateTime limiteAvaliacaoUtc);
+
         // situacao: abas da tela (prontos/problemas dependem de agora e do fim do dia da loja, em UTC)
         (List<Pedido> Itens, int Total) Listar(StatusPedido? status, string? situacao, DateTime agoraUtc, DateTime fimDoDiaUtc,
             DateTime? criadoDesde, DateTime? criadoAte, string? busca, int pagina, int tamanhoPagina);

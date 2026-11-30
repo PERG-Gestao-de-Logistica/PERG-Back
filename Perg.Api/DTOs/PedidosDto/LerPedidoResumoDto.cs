@@ -25,5 +25,8 @@ namespace Perg.Api.DTOs.PedidosDto
         public bool Pronto { get; set; }
         public List<string> Problemas { get; set; } = new();
         public List<string> Avisos { get; set; } = new();
+
+        // Entregador e avaliação (quando o pedido já está numa rota com entregador)
+        public EntregaPedidoDto? Entrega { get; set; }
     }
 }

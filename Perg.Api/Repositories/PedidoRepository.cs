@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Perg.Api.Contexts;
 using Perg.Api.Domains;
 using Perg.Api.Domains.Enums;
+using Perg.Api.DTOs.PedidosDto;
 using Perg.Api.Interfaces;
 using Npgsql;
 
@@ -122,6 +123,64 @@ namespace Perg.Api.Repositories
                 .ToList();
 
             return (itens, total);
+        }
+
+        public Dictionary<Guid, EntregaPedidoDto> ObterEntregas(List<Guid> pedidoIds, DateTime limiteAvaliacaoUtc)
+        {
+            if (pedidoIds.Count == 0) return new Dictionary<Guid, EntregaPedidoDto>();
+
+            // Parada mais recente de cada pedido numa rota com entregador (um pedido reentregue tem mais de uma)
+            var paradas = _context.Paradas.AsNoTracking()
+                .Where(p => pedidoIds.Contains(p.PedidoId) && p.Rota.EntregadorId != null && p.Status != StatusParada.Cancelada)
+                .Select(p => new
+                {
+                    p.PedidoId,
+                    p.RotaId,
+                    RotaStatus = p.Rota.Status,
+                    RotaConcluidaEm = p.Rota.ConcluidaEm,
+                    RotaCriadaEm = p.Rota.CriadoEm,
+                    EntregadorId = p.Rota.EntregadorId!.Value,
+                    EntregadorNome = p.Rota.Entregador!.Nome
+                })
+                .ToList()
+                .GroupBy(p => p.PedidoId)
+                .Select(g => g.OrderByDescending(p => p.RotaCriadaEm).First())
+                .ToList();
+
+            List<Guid> rotaIds = paradas.Select(p => p.RotaId).Distinct().ToList();
+            List<Guid> entregadorIds = paradas.Select(p => p.EntregadorId).Distinct().ToList();
+
+            var avaliacoes = _context.Avaliacoes.AsNoTracking()
+                .Where(a => rotaIds.Contains(a.RotaId))
+                .Select(a => new { a.RotaId, a.Nota, a.Comentario })
+                .ToList()
+                .ToDictionary(a => a.RotaId);
+
+            var notas = _context.VwEntregadoresRede.AsNoTracking()
+                .Where(e => e.Id != null && entregadorIds.Contains(e.Id.Value))
+                .Select(e => new { Id = e.Id!.Value, e.NotaMedia, e.TotalAvaliacoes })
+                .ToList()
+                .ToDictionary(e => e.Id);
+
+            return paradas.ToDictionary(p => p.PedidoId, p =>
+            {
+                avaliacoes.TryGetValue(p.RotaId, out var avaliacao);
+                notas.TryGetValue(p.EntregadorId, out var nota);
+                return new EntregaPedidoDto
+                {
+                    RotaId = p.RotaId,
+                    RotaStatus = p.RotaStatus,
+                    EntregadorId = p.EntregadorId,
+                    EntregadorNome = p.EntregadorNome,
+                    EntregadorNotaMedia = nota?.NotaMedia,
+                    EntregadorTotalAvaliacoes = nota?.TotalAvaliacoes ?? 0,
+                    AvaliacaoNota = avaliacao?.Nota,
+                    AvaliacaoComentario = avaliacao?.Comentario,
+                    PodeAvaliar = avaliacao == null
+                        && p.RotaStatus == StatusRota.Concluida
+                        && p.RotaConcluidaEm >= limiteAvaliacaoUtc
+                };
+            });
         }
 
         public bool ExisteIdExterno(CanalPedido canal, string idExterno)
