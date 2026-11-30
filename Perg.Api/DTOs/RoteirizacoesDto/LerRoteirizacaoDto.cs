@@ -33,6 +33,7 @@ namespace Perg.Api.DTOs.RoteirizacoesDto
     {
         public Guid PedidoId { get; set; }
         public int NumeroPedido { get; set; }
+        public string ClienteNome { get; set; } = string.Empty;
         public string Motivo { get; set; } = string.Empty;
     }
 }

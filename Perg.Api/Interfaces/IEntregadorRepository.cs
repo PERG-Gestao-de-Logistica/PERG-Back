@@ -24,7 +24,7 @@ namespace Perg.Api.Interfaces
         void RemoverFavorito(EmpresaFavorito favorito);
 
         // Tela Entregadores da loja
-        Dictionary<Guid, (long Entregues, long Falhas)> ContarEntregasDaLoja();
+        Dictionary<Guid, (long Entregues, long Falhas, DateTime? UltimaEntrega)> ContarEntregasDaLoja();
         HashSet<Guid> ListarComJornadaAberta();
         Dictionary<Guid, Guid> ListarEmpresaDaRotaAtual();
         Origem? ObterOrigemPadrao();

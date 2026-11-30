@@ -98,12 +98,12 @@ namespace Perg.Api.Repositories
 
         // Entregas e falhas de cada entregador só nesta loja (o filtro global por empresa já se aplica).
         // Mesma regra da vw_entregadores_rede: falha com ocorrência de culpa do cliente não conta.
-        public Dictionary<Guid, (long Entregues, long Falhas)> ContarEntregasDaLoja()
+        public Dictionary<Guid, (long Entregues, long Falhas, DateTime? UltimaEntrega)> ContarEntregasDaLoja()
         {
             var paradas = _context.Paradas.AsNoTracking()
                 .Where(p => p.Rota.EntregadorId != null
                     && (p.Status == StatusParada.Entregue || p.Status == StatusParada.Falhou))
-                .Select(p => new { p.Id, EntregadorId = p.Rota.EntregadorId!.Value, p.Status })
+                .Select(p => new { p.Id, EntregadorId = p.Rota.EntregadorId!.Value, p.Status, p.ConcluidaEm })
                 .ToList();
 
             var ocorrencias = _context.Ocorrencias.AsNoTracking()
@@ -122,7 +122,8 @@ namespace Perg.Api.Repositories
                     g => g.Key,
                     g => (
                         (long)g.Count(p => p.Status == StatusParada.Entregue),
-                        (long)g.Count(p => p.Status == StatusParada.Falhou && !culpaDoCliente.Contains(p.Id))));
+                        (long)g.Count(p => p.Status == StatusParada.Falhou && !culpaDoCliente.Contains(p.Id)),
+                        g.Where(p => p.Status == StatusParada.Entregue).Max(p => p.ConcluidaEm)));
         }
 
         public HashSet<Guid> ListarComJornadaAberta()

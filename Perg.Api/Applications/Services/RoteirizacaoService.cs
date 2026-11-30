@@ -273,13 +273,26 @@ namespace Perg.Api.Applications.Services
         {
             if (dto.PedidoIds == null || dto.PedidoIds.Count == 0)
             {
-                // Mesmo dia + agendados cuja janela começa na data da operação
-                return _repository.ListarPedidosProntos(origem.Id)
-                    .Where(p => p.Modalidade == ModalidadePedido.MesmoDia
-                        || (p.JanelaInicio.HasValue
-                            && DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(p.JanelaInicio.Value, fuso)) == dto.DataOperacao))
-                    .Take(99)
-                    .ToList();
+                // Todos os pedidos novos da loja: entram os prontos para hoje; os outros vão para
+                // "fora da rota" com o motivo, para a tela explicar por que não entraram
+                var prontos = new List<Pedido>();
+                foreach (Pedido pedido in _repository.ListarNovos())
+                {
+                    string? motivo = MotivoNaoPronto(pedido, origem, dto.DataOperacao, fuso);
+                    if (motivo != null)
+                    {
+                        foraDaRota.Add(Fora(pedido, motivo));
+                    }
+                    else if (prontos.Count >= 99)
+                    {
+                        foraDaRota.Add(Fora(pedido, "Passou do limite de 99 pedidos por roteirização: roteirize de novo depois."));
+                    }
+                    else
+                    {
+                        prontos.Add(pedido);
+                    }
+                }
+                return prontos;
             }
 
             var escolhidos = new List<Pedido>();
@@ -373,9 +386,39 @@ namespace Perg.Api.Applications.Services
             return problema;
         }
 
+        // Por que um pedido novo não entra na roteirização de hoje (null = pronto)
+        private static string? MotivoNaoPronto(Pedido pedido, Origem origem, DateOnly dataOperacao, TimeZoneInfo fuso)
+        {
+            if (pedido.OrigemId != origem.Id)
+            {
+                return "O pedido é de outra origem.";
+            }
+            if (pedido.Modalidade == ModalidadePedido.Retirada)
+            {
+                return "Pedido de retirada na loja.";
+            }
+            if (pedido.GeocodificacaoStatus != StatusGeocodificacao.Ok || pedido.Latitude == null || pedido.Longitude == null)
+            {
+                return "O endereço não está confirmado no mapa.";
+            }
+            if (pedido.Modalidade != ModalidadePedido.MesmoDia)
+            {
+                if (!pedido.JanelaInicio.HasValue)
+                {
+                    return "Agendado sem data de entrega.";
+                }
+                DateOnly dia = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(pedido.JanelaInicio.Value, fuso));
+                if (dia != dataOperacao)
+                {
+                    return $"Agendado para {dia:dd/MM}.";
+                }
+            }
+            return null;
+        }
+
         private static PedidoForaDaRotaDto Fora(Pedido pedido, string motivo)
         {
-            return new PedidoForaDaRotaDto { PedidoId = pedido.Id, NumeroPedido = pedido.NumeroPedido, Motivo = motivo };
+            return new PedidoForaDaRotaDto { PedidoId = pedido.Id, NumeroPedido = pedido.NumeroPedido, ClienteNome = pedido.ClienteNome, Motivo = motivo };
         }
 
         private static LerRoteirizacaoDto ParaDto(Domains.Roteirizacao roteirizacao)

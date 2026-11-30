@@ -5,6 +5,8 @@ namespace Perg.Api.Interfaces
     public interface IRoteirizacaoRepository
     {
         List<Pedido> ListarPedidosProntos(Guid origemId);
+        // Todos os pedidos com status novo da loja (para explicar os que não entram na rota)
+        List<Pedido> ListarNovos();
         List<Pedido> ObterPedidos(List<Guid> ids);
 
         short ProximoNumeroRota(DateOnly dataOperacao);

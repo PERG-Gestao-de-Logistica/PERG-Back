@@ -27,6 +27,14 @@ namespace Perg.Api.Repositories
                 .ToList();
         }
 
+        public List<Pedido> ListarNovos()
+        {
+            return _context.Pedidos
+                .Where(p => p.Status == StatusPedido.Novo)
+                .OrderBy(p => p.NumeroPedido)
+                .ToList();
+        }
+
         public List<Pedido> ObterPedidos(List<Guid> ids)
         {
             return _context.Pedidos.Where(p => ids.Contains(p.Id)).ToList();

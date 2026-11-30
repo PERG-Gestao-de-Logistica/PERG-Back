@@ -187,7 +187,7 @@ namespace Perg.Api.Applications.Services
         public List<LerEntregadorRedeDto> ListarRede(TipoVeiculo? tipo, bool somenteFavoritos, Guid empresaId)
         {
             HashSet<Guid> favoritos = _repository.ListarFavoritosIds().ToHashSet();
-            Dictionary<Guid, (long Entregues, long Falhas)> comLoja = _repository.ContarEntregasDaLoja();
+            Dictionary<Guid, (long Entregues, long Falhas, DateTime? UltimaEntrega)> comLoja = _repository.ContarEntregasDaLoja();
             HashSet<Guid> emJornada = _repository.ListarComJornadaAberta();
             Dictionary<Guid, Guid> rotaAtual = _repository.ListarEmpresaDaRotaAtual();
             Origem? origem = _repository.ObterOrigemPadrao();
@@ -198,7 +198,7 @@ namespace Perg.Api.Applications.Services
                 {
                     long entregas = e.TotalEntregas ?? 0;
                     long falhas = e.TotalFalhas ?? 0;
-                    (long Entregues, long Falhas) loja = comLoja.GetValueOrDefault(e.Id!.Value);
+                    (long Entregues, long Falhas, DateTime? UltimaEntrega) loja = comLoja.GetValueOrDefault(e.Id!.Value);
 
                     bool favorito = favoritos.Contains(e.Id.Value);
                     double? km = DistanciaEntregador.KmAte(_posicoes.Obter(e.Id.Value), origem);
@@ -226,6 +226,7 @@ namespace Perg.Api.Applications.Services
                         TempoAceiteMedioS = e.TempoAceiteMedioS,
                         Favorito = favorito,
                         EntregasComLoja = loja.Entregues,
+                        UltimaEntregaComLoja = loja.UltimaEntrega,
                         TaxaSucessoComLoja = loja.Entregues + loja.Falhas == 0
                             ? null
                             : Math.Round((decimal)loja.Entregues / (loja.Entregues + loja.Falhas), 3),

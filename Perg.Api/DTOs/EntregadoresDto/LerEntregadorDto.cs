@@ -36,6 +36,7 @@ namespace Perg.Api.DTOs.EntregadoresDto
         // Só com esta loja (tela Entregadores: "entregas com você")
         public long EntregasComLoja { get; set; }
         public decimal? TaxaSucessoComLoja { get; set; }
+        public DateTime? UltimaEntregaComLoja { get; set; }
 
         // Agora: disponível (receberia a oferta da loja: expediente aberto, livre e no raio), longe (livre, fora do raio),
         // em rota desta loja, em rota de outra loja ou offline
