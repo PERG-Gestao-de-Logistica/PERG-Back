@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 using Perg.Api.Domains.Enums;
@@ -37,18 +38,18 @@ namespace Perg.Api.Applications.Geocodificacao
 
         public ResultadoGeocodificacao Geocodificar(EnderecoGeocodificacao endereco)
         {
-            ResultadoGeocodificacao resultado = Consultar(MontarUrl(endereco, usarCep: true));
+            ResultadoGeocodificacao resultado = Consultar(MontarUrl(endereco, usarCep: true), endereco);
 
             // Muitas ruas no OpenStreetMap não têm CEP cadastrado: tenta de novo sem ele
             if (resultado.Status == StatusGeocodificacao.Falhou && !string.IsNullOrWhiteSpace(endereco.Cep))
             {
-                resultado = Consultar(MontarUrl(endereco, usarCep: false));
+                resultado = Consultar(MontarUrl(endereco, usarCep: false), endereco);
             }
 
             return resultado;
         }
 
-        private ResultadoGeocodificacao Consultar(string url)
+        private ResultadoGeocodificacao Consultar(string url, EnderecoGeocodificacao procurado)
         {
             if (_cache.TryGetValue(url, out ResultadoGeocodificacao? emCache) && emCache != null)
             {
@@ -81,7 +82,7 @@ namespace Perg.Api.Applications.Geocodificacao
                     corpo = leitor.ReadToEnd();
                 }
 
-                ResultadoGeocodificacao resultado = Interpretar(corpo);
+                ResultadoGeocodificacao resultado = Interpretar(corpo, procurado);
 
                 // Guarda em memória por 1 dia (o mesmo endereço não vai de novo ao servidor)
                 if (resultado.Status != StatusGeocodificacao.Pendente)
@@ -119,7 +120,7 @@ namespace Perg.Api.Applications.Geocodificacao
             return _url + "?" + string.Join("&", parametros);
         }
 
-        private static ResultadoGeocodificacao Interpretar(string corpo)
+        private static ResultadoGeocodificacao Interpretar(string corpo, EnderecoGeocodificacao procurado)
         {
             using JsonDocument json = JsonDocument.Parse(corpo);
 
@@ -135,10 +136,18 @@ namespace Perg.Api.Applications.Geocodificacao
 
             // place_rank 30 = imóvel/número; 26-29 = rua; abaixo disso = bairro/cidade
             int rank = primeiro.TryGetProperty("place_rank", out var r) ? r.GetInt32() : 0;
-            bool achouNumero = primeiro.TryGetProperty("address", out var endereco)
-                && endereco.TryGetProperty("house_number", out _);
+            bool temEndereco = primeiro.TryGetProperty("address", out var endereco);
+            bool achouNumero = temEndereco && endereco.TryGetProperty("house_number", out _);
+
+            // No OpenStreetMap a maioria das casas não tem número cadastrado: quando ele acha a MESMA rua na
+            // MESMA cidade que foi digitada, o ponto fica na rua certa e serve para roteirizar (Ok).
+            // Só bairro/cidade, ou uma rua diferente, continua pedindo conferência no mapa.
+            bool mesmaRua = rank >= 26 && temEndereco
+                && MesmaRua(Texto(endereco, "road", "pedestrian", "street"), procurado.Logradouro)
+                && MesmaCidade(Texto(endereco, "city", "town", "municipality", "village", "city_district"), procurado.Cidade);
 
             decimal confianca = achouNumero || rank >= 30 ? 1.00m
+                : mesmaRua ? 0.85m
                 : rank >= 26 ? 0.60m
                 : 0.30m;
 
@@ -147,9 +156,63 @@ namespace Perg.Api.Applications.Geocodificacao
                 Latitude = Math.Round(latitude, 6),
                 Longitude = Math.Round(longitude, 6),
                 Confianca = confianca,
-                // Achou só a rua ou o bairro: a loja confere o pino no mapa
+                // Achou o número ou a rua certa: Ok. Só bairro/cidade ou rua diferente: a loja confere o pino no mapa
                 Status = confianca >= 0.8m ? StatusGeocodificacao.Ok : StatusGeocodificacao.Revisar
             };
+        }
+
+        private static string? Texto(JsonElement endereco, params string[] chaves)
+        {
+            foreach (string chave in chaves)
+            {
+                if (endereco.TryGetProperty(chave, out JsonElement valor) && valor.ValueKind == JsonValueKind.String)
+                {
+                    return valor.GetString();
+                }
+            }
+            return null;
+        }
+
+        // "Av. Dom Pedro II, 800" e "Avenida Dom Pedro II" → "dompedroii"
+        private static readonly string[] TiposLogradouro =
+            { "avenida", "av", "rua", "r", "travessa", "tv", "alameda", "al", "estrada", "est", "rodovia", "rod", "praca", "pca", "largo", "via", "viela" };
+
+        private static bool MesmaRua(string? encontrada, string? digitada)
+        {
+            string a = NomeRua(encontrada), b = NomeRua(digitada);
+            return a.Length >= 3 && b.Length >= 3 && (a == b || a.Contains(b) || b.Contains(a));
+        }
+
+        private static bool MesmaCidade(string? encontrada, string? digitada)
+        {
+            string a = Normalizar(encontrada), b = Normalizar(digitada);
+            return a.Length > 0 && b.Length > 0 && (a == b || a.Contains(b) || b.Contains(a));
+        }
+
+        private static string NomeRua(string? texto)
+        {
+            if (string.IsNullOrWhiteSpace(texto)) return string.Empty;
+            // Tira o número que às vezes vem junto ("Rua X, 450" / "Rua X 450")
+            string semNumero = texto.Split(',')[0];
+            var palavras = semNumero.Split(new[] { ' ', '.' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(Normalizar)
+                .Where(p => p.Length > 0)
+                .ToList();
+            if (palavras.Count > 1 && TiposLogradouro.Contains(palavras[0])) palavras.RemoveAt(0);
+            while (palavras.Count > 1 && palavras[^1].All(char.IsDigit)) palavras.RemoveAt(palavras.Count - 1);
+            return string.Concat(palavras);
+        }
+
+        private static string Normalizar(string? texto)
+        {
+            if (string.IsNullOrWhiteSpace(texto)) return string.Empty;
+            var sb = new StringBuilder();
+            foreach (char c in texto.Normalize(NormalizationForm.FormD))
+            {
+                if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
+                if (char.IsLetterOrDigit(c)) sb.Append(char.ToLowerInvariant(c));
+            }
+            return sb.ToString();
         }
     }
 }
