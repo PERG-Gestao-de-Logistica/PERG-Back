@@ -18,6 +18,7 @@ public partial class PergDbContext
         ConfigurarAdministradores(modelBuilder);
         ConfigurarIntegracoes(modelBuilder);
         ConfigurarValoresVeiculo(modelBuilder);
+        ConfigurarAlertas(modelBuilder);
 
         foreach (IMutableEntityType entidade in modelBuilder.Model.GetEntityTypes().ToList())
         {

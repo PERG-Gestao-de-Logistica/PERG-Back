@@ -50,10 +50,58 @@ namespace Perg.Api.Repositories
                 string digitos = new string(termo.Where(char.IsDigit).ToArray());
                 consulta = consulta.Where(e => EF.Functions.ILike(e.Nome, $"%{termo}%")
                     || EF.Functions.ILike(e.Email, $"%{termo}%")
+                    || (e.VeiculoAtual != null && e.VeiculoAtual.Placa != null && EF.Functions.ILike(e.VeiculoAtual.Placa, $"%{termo}%"))
                     || (digitos.Length > 0 && (e.Cpf.Contains(digitos) || e.Telefone.Contains(digitos))));
             }
 
             return consulta.OrderBy(e => e.CriadoEm).Take(quantidade).ToList();
+        }
+
+        public Dictionary<StatusEntregador, int> ContarEntregadoresPorStatus() =>
+            _context.Entregadores.AsNoTracking()
+                .GroupBy(e => e.Status)
+                .Select(g => new { g.Key, Total = g.Count() })
+                .ToDictionary(x => x.Key, x => x.Total);
+
+        public Dictionary<Guid, string> NomesAdministradores() =>
+            _context.Administradores.AsNoTracking().ToDictionary(a => a.Id, a => a.Nome);
+
+        // Busca em todas as lojas (o backoffice não tem empresa no token)
+        public List<Pedido> BuscarPedidos(string termo, int quantidade)
+        {
+            IQueryable<Pedido> consulta = _context.Pedidos.IgnoreQueryFilters().AsNoTracking().Include(p => p.Empresa);
+            string digitos = new string(termo.Where(char.IsDigit).ToArray());
+
+            if (Guid.TryParse(termo, out Guid id))
+            {
+                consulta = consulta.Where(p => p.Id == id);
+            }
+            else if (digitos.Length == termo.Length && digitos.Length <= 9 && int.TryParse(digitos, out int numero))
+            {
+                // Só números: número do pedido no Perg (cada loja tem a sua sequência) ou no sistema da loja
+                consulta = consulta.Where(p => p.NumeroPedido == numero || p.NumeroExterno == termo || p.IdExterno == termo);
+            }
+            else
+            {
+                consulta = consulta.Where(p => EF.Functions.ILike(p.ClienteNome, $"%{termo}%")
+                    || (p.NumeroExterno != null && EF.Functions.ILike(p.NumeroExterno, $"%{termo}%"))
+                    || (p.IdExterno != null && EF.Functions.ILike(p.IdExterno, $"%{termo}%")));
+            }
+
+            return consulta.OrderByDescending(p => p.CriadoEm).Take(quantidade).ToList();
+        }
+
+        public List<Empresa> BuscarEmpresas(string termo, int quantidade)
+        {
+            string digitos = new string(termo.Where(char.IsDigit).ToArray());
+            return _context.Empresas.IgnoreQueryFilters().AsNoTracking()
+                .Where(e => EF.Functions.ILike(e.NomeFantasia, $"%{termo}%")
+                    || EF.Functions.ILike(e.RazaoSocial, $"%{termo}%")
+                    || EF.Functions.ILike(e.Email, $"%{termo}%")
+                    || (digitos.Length >= 3 && e.Cnpj.Contains(digitos)))
+                .OrderBy(e => e.NomeFantasia)
+                .Take(quantidade)
+                .ToList();
         }
 
         public Entregador? ObterEntregador(Guid id)

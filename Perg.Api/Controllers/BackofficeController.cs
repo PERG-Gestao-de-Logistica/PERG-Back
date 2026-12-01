@@ -16,10 +16,14 @@ namespace Perg.Api.Controllers
     public class BackofficeController : ControllerBase
     {
         private readonly BackofficeService _service;
+        private readonly MonitoramentoService _monitoramento;
+        private readonly AlertaService _alertas;
 
-        public BackofficeController(BackofficeService service)
+        public BackofficeController(BackofficeService service, MonitoramentoService monitoramento, AlertaService alertas)
         {
             _service = service;
+            _monitoramento = monitoramento;
+            _alertas = alertas;
         }
 
         [HttpPost("login")]
@@ -38,6 +42,13 @@ namespace Perg.Api.Controllers
             }
         }
 
+        // Quem está logado (menu do painel)
+        [HttpGet("eu")]
+        public ActionResult ObterEu()
+        {
+            return Executar(() => Ok(_service.ObterAdministradorLogado(User.ObterAdministradorId())), naoEncontrado: true);
+        }
+
         [HttpPut("eu/senha")]
         public ActionResult TrocarSenha(TrocarSenhaAdministradorDto dto)
         {
@@ -53,6 +64,13 @@ namespace Perg.Api.Controllers
         public ActionResult<List<LerEntregadorResumoBackofficeDto>> ListarEntregadores([FromQuery] StatusEntregador? status, [FromQuery] string? busca)
         {
             return Ok(_service.ListarEntregadores(status, busca));
+        }
+
+        // Totais das abas da fila (Em análise / Ativos / Suspensos)
+        [HttpGet("entregadores/contagem")]
+        public ActionResult<ContagemEntregadoresBackofficeDto> ContarEntregadores()
+        {
+            return Ok(_service.ContarEntregadores());
         }
 
         [HttpGet("entregadores/{id:guid}")]
@@ -105,6 +123,74 @@ namespace Perg.Api.Controllers
         public ActionResult RejeitarDocumento(Guid id, MotivoDto dto)
         {
             return Executar(() => Ok(new { mensagem = "Documento rejeitado. O entregador recebeu o motivo por e-mail.", documento = _service.RejeitarDocumento(id, dto, User.ObterAdministradorId()) }));
+        }
+
+        // Tela Processamento: filas internas (eventos, roteirização, webhooks, importações) e entradas/saídas na última hora
+        [HttpGet("processamento")]
+        public ActionResult<ProcessamentoDto> ObterProcessamento()
+        {
+            return Ok(_monitoramento.ObterProcessamento());
+        }
+
+        // Tela Tráfego e API: requisições, latência p95, erros e endpoints mais chamados (periodo=1h, 6h ou 24h)
+        [HttpGet("trafego")]
+        public ActionResult<TrafegoDto> ObterTrafego([FromQuery] string? periodo)
+        {
+            return Ok(_monitoramento.ObterTrafego(periodo));
+        }
+
+        // Visão geral: status de cada serviço (banco, Redis, Kafka, workers, notificações, armazenamento)
+        [HttpGet("servicos")]
+        public ActionResult<StatusServicosDto> ObterServicos()
+        {
+            return Ok(_monitoramento.ObterServicos());
+        }
+
+        // Visão geral: empresas que pedem atenção (pagamento em atraso, uso caindo, limite do plano, pico de requisições)
+        // e os totais do card "N empresas sem problemas"
+        [HttpGet("empresas/atencao")]
+        public ActionResult<EmpresasAtencaoDto> ObterEmpresasAtencao()
+        {
+            return Ok(_monitoramento.ObterEmpresasAtencao());
+        }
+
+        // Barra de busca do cabeçalho: pedidos de todas as lojas (número, id externo, cliente ou id) e empresas (nome ou CNPJ)
+        [HttpGet("busca")]
+        public ActionResult<ResultadoBuscaDto> Buscar([FromQuery] string? q)
+        {
+            return Executar(() => Ok(_service.Buscar(q)));
+        }
+
+        // Tela Alertas e "Alertas recentes" da visão geral. situacao = abertos (padrão), resolvidos ou todos
+        [HttpGet("alertas")]
+        public ActionResult<ListaAlertasDto> ListarAlertas([FromQuery] string? situacao, [FromQuery] int? limite)
+        {
+            return Ok(_alertas.Listar(situacao, limite));
+        }
+
+        [HttpGet("alertas/{id:guid}")]
+        public ActionResult ObterAlerta(Guid id)
+        {
+            return Executar(() => Ok(_alertas.Obter(id)), naoEncontrado: true);
+        }
+
+        // Investigando / Mitigando / Resolvido (ou Aberto para reabrir), com comentário opcional
+        [HttpPatch("alertas/{id:guid}/status")]
+        public ActionResult AtualizarStatusAlerta(Guid id, AtualizarStatusAlertaDto dto)
+        {
+            return Executar(() => Ok(new { mensagem = "Status do alerta atualizado.", alerta = _alertas.AtualizarStatus(id, dto, User.ObterAdministradorId()) }));
+        }
+
+        [HttpPatch("alertas/{id:guid}/atribuir")]
+        public ActionResult AtribuirAlerta(Guid id, AtribuirAlertaDto dto)
+        {
+            return Executar(() => Ok(new { mensagem = "Responsável atualizado.", alerta = _alertas.Atribuir(id, dto, User.ObterAdministradorId()) }));
+        }
+
+        [HttpPost("alertas/{id:guid}/comentarios")]
+        public ActionResult ComentarAlerta(Guid id, ComentarioAlertaDto dto)
+        {
+            return Executar(() => Ok(new { mensagem = "Comentário adicionado.", alerta = _alertas.Comentar(id, dto, User.ObterAdministradorId()) }));
         }
 
         [HttpGet("administradores")]

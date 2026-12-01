@@ -20,6 +20,7 @@ using Perg.Api.Applications.Ofertas;
 using Perg.Api.Applications.Simulacao;
 using Perg.Api.Applications.Pagamentos;
 using Perg.Api.Applications.Roteamento;
+using Perg.Api.Applications.Monitoramento;
 using Perg.Api.Applications.Services;
 using Perg.Api.Applications.Sms;
 using Perg.Api.Applications.TempoReal;
@@ -262,6 +263,12 @@ builder.Services.AddScoped<VerificadorAcesso>();
 builder.Services.AddScoped<IPasswordHasher<Administrador>, PasswordHasher<Administrador>>();
 builder.Services.AddScoped<IBackofficeRepository, BackofficeRepository>();
 builder.Services.AddScoped<BackofficeService>();
+builder.Services.AddScoped<IMonitoramentoRepository, MonitoramentoRepository>();
+builder.Services.AddScoped<MonitoramentoService>();
+builder.Services.AddSingleton<MetricasRequisicoes>();
+builder.Services.AddScoped<IAlertaRepository, AlertaRepository>();
+builder.Services.AddScoped<AlertaService>();
+builder.Services.AddHostedService<AvaliadorAlertas>();
 
 builder.Services.AddScoped<IAvaliacaoRepository, AvaliacaoRepository>();
 builder.Services.AddScoped<AvaliacaoService>();
@@ -458,6 +465,41 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("Front");
+
+// Métricas de tráfego para o backoffice: rota (modelo, sem ids), status e tempo de cada requisição da API.
+// Fica antes da autenticação para contar também os 401/403. Não mede o próprio painel de monitoramento.
+app.Use(async (context, next) =>
+{
+    var relogio = System.Diagnostics.Stopwatch.StartNew();
+    bool estourou = false;
+    try
+    {
+        await next();
+    }
+    catch
+    {
+        // Exceção não tratada: o UseExceptionHandler responde 500 depois daqui
+        estourou = true;
+        throw;
+    }
+    finally
+    {
+        string caminho = context.Request.Path.Value ?? string.Empty;
+        bool medir = caminho.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+            && !caminho.StartsWith("/api/backoffice/trafego", StringComparison.OrdinalIgnoreCase)
+            && !caminho.StartsWith("/api/backoffice/servicos", StringComparison.OrdinalIgnoreCase)
+            && !caminho.StartsWith("/api/backoffice/processamento", StringComparison.OrdinalIgnoreCase);
+        if (medir)
+        {
+            string modelo = (context.GetEndpoint() as Microsoft.AspNetCore.Routing.RouteEndpoint)?.RoutePattern.RawText is { } rota
+                ? "/" + rota.TrimStart('/')
+                : "(rota desconhecida)";
+            Guid? empresa = Guid.TryParse(context.User.FindFirst(GeradorTokenJwt.ClaimEmpresaId)?.Value, out Guid idEmpresa) ? idEmpresa : null;
+            context.RequestServices.GetRequiredService<MetricasRequisicoes>()
+                .Registrar($"{context.Request.Method} {modelo}", estourou ? 500 : context.Response.StatusCode, relogio.Elapsed.TotalMilliseconds, empresa);
+        }
+    }
+});
 
 app.UseAuthentication();
 

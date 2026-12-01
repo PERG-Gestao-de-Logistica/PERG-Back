@@ -13,6 +13,10 @@ namespace Perg.Api.Interfaces
         void AdicionarAdministrador(Administrador administrador);
 
         List<Entregador> ListarEntregadores(StatusEntregador? status, string? busca, int quantidade);
+        Dictionary<StatusEntregador, int> ContarEntregadoresPorStatus();
+        Dictionary<Guid, string> NomesAdministradores();
+        List<Pedido> BuscarPedidos(string termo, int quantidade);
+        List<Empresa> BuscarEmpresas(string termo, int quantidade);
         Entregador? ObterEntregador(Guid id);
         DocumentoEntregador? ObterDocumento(Guid id);
         bool TemRotaEmAndamento(Guid entregadorId);

@@ -131,6 +131,57 @@ namespace Perg.Api.Applications.Services
             return _repository.ListarEntregadores(status, busca, 200).Select(e => PreencherResumo(new LerEntregadorResumoBackofficeDto(), e)).ToList();
         }
 
+        public ContagemEntregadoresBackofficeDto ContarEntregadores()
+        {
+            Dictionary<StatusEntregador, int> totais = _repository.ContarEntregadoresPorStatus();
+            int De(StatusEntregador status) => totais.TryGetValue(status, out int total) ? total : 0;
+            return new ContagemEntregadoresBackofficeDto
+            {
+                EmAnalise = De(StatusEntregador.EmAnalise),
+                Ativo = De(StatusEntregador.Ativo),
+                Suspenso = De(StatusEntregador.Suspenso)
+            };
+        }
+
+        // Barra de busca do cabeçalho do painel
+        public ResultadoBuscaDto Buscar(string? termo)
+        {
+            string q = (termo ?? string.Empty).Trim();
+            if (q.Length < 2) throw new DomainException("Digite pelo menos 2 caracteres para buscar.");
+            if (q.Length > 100) q = q[..100];
+
+            return new ResultadoBuscaDto
+            {
+                Termo = q,
+                Pedidos = _repository.BuscarPedidos(q, 10).Select(p => new PedidoBuscaDto
+                {
+                    Id = p.Id,
+                    NumeroPedido = p.NumeroPedido,
+                    NumeroExterno = p.NumeroExterno,
+                    IdExterno = p.IdExterno,
+                    ClienteNome = p.ClienteNome,
+                    Status = p.Status.ToString(),
+                    EmpresaId = p.EmpresaId,
+                    EmpresaNome = p.Empresa.NomeFantasia,
+                    CriadoEm = p.CriadoEm
+                }).ToList(),
+                Empresas = _repository.BuscarEmpresas(q, 10).Select(e => new EmpresaBuscaDto
+                {
+                    Id = e.Id,
+                    NomeFantasia = e.NomeFantasia,
+                    RazaoSocial = e.RazaoSocial,
+                    Cnpj = e.Cnpj,
+                    Status = e.Status.ToString()
+                }).ToList()
+            };
+        }
+
+        public LerAdministradorDto ObterAdministradorLogado(Guid administradorId)
+        {
+            Administrador admin = _repository.ObterAdministrador(administradorId) ?? throw new DomainException("Administrador não encontrado.");
+            return ParaDto(admin);
+        }
+
         public LerEntregadorBackofficeDto ObterEntregador(Guid id)
         {
             Entregador entregador = _repository.ObterEntregador(id) ?? throw new DomainException("Entregador não encontrado.");
@@ -286,18 +337,36 @@ namespace Perg.Api.Applications.Services
             bool Aprovado(TipoDocumento tipo) => docs.Any(d => d.Tipo == tipo && d.Status == StatusDocumento.Aprovado
                 && (d.Validade == null || d.Validade >= hoje));
 
-            if (!Aprovado(TipoDocumento.Selfie)) pendencias.Add("selfie aprovada");
+            // Tipos que já viraram pendência acima (para não contar o mesmo documento duas vezes)
+            var cobertos = new HashSet<TipoDocumento>();
+
+            if (!Aprovado(TipoDocumento.Selfie))
+            {
+                pendencias.Add("selfie aprovada");
+                cobertos.Add(TipoDocumento.Selfie);
+            }
 
             bool motorizado = e.VeiculoAtual != null && e.VeiculoAtual.Tipo != TipoVeiculo.Bike;
-            if (motorizado && !Aprovado(TipoDocumento.Cnh)) pendencias.Add("CNH aprovada e dentro da validade");
+            if (motorizado && !Aprovado(TipoDocumento.Cnh))
+            {
+                pendencias.Add("CNH aprovada e dentro da validade");
+                cobertos.Add(TipoDocumento.Cnh);
+            }
             if (!motorizado && !Aprovado(TipoDocumento.Cnh) && !Aprovado(TipoDocumento.DocumentoIdentidade))
             {
                 pendencias.Add("documento de identidade aprovado");
+                cobertos.Add(TipoDocumento.Cnh);
+                cobertos.Add(TipoDocumento.DocumentoIdentidade);
             }
 
-            if (!string.IsNullOrWhiteSpace(e.VeiculoAtual?.Placa) && !Aprovado(TipoDocumento.Crlv)) pendencias.Add("CRLV do veículo aprovado");
+            if (!string.IsNullOrWhiteSpace(e.VeiculoAtual?.Placa) && !Aprovado(TipoDocumento.Crlv))
+            {
+                pendencias.Add("CRLV do veículo aprovado");
+                cobertos.Add(TipoDocumento.Crlv);
+            }
 
-            int emAberto = docs.Count(d => d.Status == StatusDocumento.Pendente);
+            // Outros documentos enviados que ainda esperam análise
+            int emAberto = docs.Count(d => d.Status == StatusDocumento.Pendente && !cobertos.Contains(d.Tipo));
             if (emAberto > 0) pendencias.Add($"{emAberto} documento(s) aguardando análise");
 
             return pendencias;
@@ -336,26 +405,34 @@ namespace Perg.Api.Applications.Services
             dto.Telefone = e.Telefone;
             dto.Status = e.Status;
             dto.TipoVeiculo = e.VeiculoAtual?.Tipo;
+            dto.Placa = e.VeiculoAtual?.Placa;
+            dto.Cidade = e.Cidade;
+            dto.Uf = e.Uf;
             dto.DocumentosPendentes = e.DocumentosEntregador.Count(d => d.Status == StatusDocumento.Pendente);
+            dto.DocumentosEnviados = e.DocumentosEntregador.Count;
+            dto.DocumentosRejeitados = e.DocumentosEntregador.Count(d => d.Status == StatusDocumento.Rejeitado);
+            dto.TotalPendencias = e.Status == StatusEntregador.EmAnalise ? Pendencias(e).Count : 0;
             dto.CriadoEm = e.CriadoEm;
             return dto;
         }
 
-        private static LerEntregadorBackofficeDto ParaDto(Entregador e)
+        private LerEntregadorBackofficeDto ParaDto(Entregador e)
         {
             var dto = PreencherResumo(new LerEntregadorBackofficeDto(), e);
             dto.Email = e.Email;
             dto.TelefoneConfirmado = e.TelefoneConfirmado;
             dto.Endereco = $"{e.Logradouro}, {e.Numero}{(string.IsNullOrWhiteSpace(e.Complemento) ? "" : " " + e.Complemento)} - {e.Bairro}, {e.Cidade}/{e.Uf}";
-            dto.Placa = e.VeiculoAtual?.Placa;
             dto.ModeloVeiculo = e.VeiculoAtual?.Modelo;
             dto.AprovadoEm = e.AprovadoEm;
-            dto.Documentos = e.DocumentosEntregador.OrderBy(d => d.Tipo).ThenByDescending(d => d.CriadoEm).Select(ParaDto).ToList();
+            Dictionary<Guid, string> admins = _repository.NomesAdministradores();
+            dto.Documentos = e.DocumentosEntregador.OrderBy(d => d.Tipo).ThenByDescending(d => d.CriadoEm).Select(d => ParaDto(d, admins)).ToList();
             dto.Pendencias = e.Status == StatusEntregador.EmAnalise ? Pendencias(e) : new List<string>();
             return dto;
         }
 
-        private static LerDocumentoBackofficeDto ParaDto(DocumentoEntregador d) => new()
+        private LerDocumentoBackofficeDto ParaDto(DocumentoEntregador d) => ParaDto(d, _repository.NomesAdministradores());
+
+        private static LerDocumentoBackofficeDto ParaDto(DocumentoEntregador d, Dictionary<Guid, string> admins) => new()
         {
             Id = d.Id,
             Tipo = d.Tipo,
@@ -366,6 +443,7 @@ namespace Perg.Api.Applications.Services
             Validade = d.Validade,
             MotivoRejeicao = d.MotivoRejeicao,
             AnalisadoEm = d.AnalisadoEm,
+            AnalisadoPorNome = d.AnalisadoPor.HasValue && admins.TryGetValue(d.AnalisadoPor.Value, out string? nome) ? nome : null,
             UrlArquivo = d.ArquivoChave != null ? $"/api/backoffice/documentos/{d.Id}/arquivo" : null,
             CriadoEm = d.CriadoEm
         };
