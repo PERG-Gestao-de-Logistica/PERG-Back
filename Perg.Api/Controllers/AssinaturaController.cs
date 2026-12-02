@@ -15,11 +15,13 @@ namespace Perg.Api.Controllers
     {
         private readonly AssinaturaService _service;
         private readonly IWebHostEnvironment _ambiente;
+        private readonly IConfiguration _configuracao;
 
-        public AssinaturaController(AssinaturaService service, IWebHostEnvironment ambiente)
+        public AssinaturaController(AssinaturaService service, IWebHostEnvironment ambiente, IConfiguration configuracao)
         {
             _service = service;
             _ambiente = ambiente;
+            _configuracao = configuracao;
         }
 
         [HttpGet]
@@ -63,7 +65,7 @@ namespace Perg.Api.Controllers
             try
             {
                 LerAssinaturaDto assinatura = _service.Cancelar(User.ObterEmpresaId(), User.ObterUsuarioId());
-                return Ok(new { mensagem = "Assinatura cancelada. A loja voltou para o plano grátis.", assinatura });
+                return Ok(new { mensagem = $"Assinatura cancelada. A loja voltou para o plano {assinatura.Plano.Nome}.", assinatura });
             }
             catch (AcessoNegadoException ex)
             {
@@ -75,11 +77,31 @@ namespace Perg.Api.Controllers
             }
         }
 
-        // SÓ EM DESENVOLVIMENTO: marca a fatura em aberto como paga no Asaas sandbox
+        // Plano pago sem fatura (o Asaas falhou no cadastro): gera a cobrança agora
+        [HttpPost("gerar-cobranca")]
+        public ActionResult GerarCobranca()
+        {
+            try
+            {
+                LerAssinaturaDto assinatura = _service.GerarCobranca(User.ObterEmpresaId(), User.ObterUsuarioId());
+                return Ok(new { mensagem = "Fatura gerada. Pague pelo link.", assinatura });
+            }
+            catch (AcessoNegadoException ex)
+            {
+                return StatusCode(403, new { mensagem = ex.Message });
+            }
+            catch (DomainException ex)
+            {
+                return BadRequest(new { mensagem = ex.Message });
+            }
+        }
+
+        // SÓ EM DESENVOLVIMENTO ou no servidor de demonstração (Demo:SimulacaoHabilitada):
+        // marca a fatura em aberto como paga no Asaas sandbox
         [HttpPost("simular-pagamento")]
         public ActionResult SimularPagamento()
         {
-            if (!_ambiente.IsDevelopment()) return NotFound();
+            if (!_ambiente.IsDevelopment() && !_configuracao.GetValue<bool>("Demo:SimulacaoHabilitada")) return NotFound();
 
             try
             {

@@ -50,8 +50,7 @@ namespace Perg.Api.Applications.Services
         {
             ExigirAdmin(usuarioId);
 
-            Plano plano = _repository.ObterPlano(dto.PlanoId) ?? throw new DomainException("Plano não encontrado.");
-            if (!plano.Ativo) throw new DomainException("Este plano não está mais disponível.");
+            Plano plano = PlanoAssinavel(dto.PlanoId);
 
             Assinatura atual = ObterOuCriarGratis(empresaId);
             if (atual.PlanoId == plano.Id)
@@ -79,9 +78,7 @@ namespace Perg.Api.Applications.Services
                 // Primeiro cria no Asaas: se falhar, nada muda na loja
                 Empresa empresa = _empresas.ObterPorId(empresaId) ?? throw new DomainException("Empresa não encontrada.");
                 AssinaturaNoGateway gateway = _cobranca.Criar(empresa, plano, nova.Id);
-                nova.Gateway = gateway.Gateway;
-                nova.GatewayAssinaturaId = gateway.IdNoGateway;
-                nova.ProximoVencimento = gateway.ProximoVencimento;
+                AplicarGateway(nova, gateway);
                 link = gateway.LinkPagamento;
             }
 
@@ -95,6 +92,59 @@ namespace Perg.Api.Applications.Services
 
             nova.Plano = plano;
             return ParaDto(nova, empresaId, link);
+        }
+
+        // Cadastro da loja: confere o plano escolhido ANTES de criar a empresa (sem plano = Demo)
+        public Plano ValidarPlanoCadastro(Guid? planoId)
+        {
+            if (planoId == null)
+            {
+                return _repository.ObterPlanoGratis() ?? throw new DomainException("Plano grátis não cadastrado.");
+            }
+            return PlanoAssinavel(planoId.Value);
+        }
+
+        // Cadastro da loja: cria a assinatura do plano escolhido. Plano pago tenta criar a cobrança no Asaas;
+        // se o Asaas falhar, a conta é criada assim mesmo e o painel mostra "Gerar fatura" (CobrancaPendente).
+        public void IniciarNoCadastro(Guid empresaId, Plano plano)
+        {
+            var assinatura = new Assinatura
+            {
+                Id = Guid.CreateVersion7(),
+                EmpresaId = empresaId,
+                PlanoId = plano.Id,
+                Status = StatusAssinatura.Ativa
+            };
+
+            if (plano.PrecoMensal > 0)
+            {
+                try
+                {
+                    Empresa empresa = _empresas.ObterPorId(empresaId) ?? throw new DomainException("Empresa não encontrada.");
+                    AplicarGateway(assinatura, _cobranca.Criar(empresa, plano, assinatura.Id));
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Não foi possível criar a cobrança do plano {Plano} no cadastro da empresa {Empresa}.", plano.Nome, empresaId);
+                }
+            }
+
+            _repository.Trocar(_repository.ObterVigente(empresaId), assinatura);
+        }
+
+        // Plano pago sem cobrança no Asaas (falhou no cadastro): cria agora e devolve o link da fatura
+        public LerAssinaturaDto GerarCobranca(Guid empresaId, Guid usuarioId)
+        {
+            ExigirAdmin(usuarioId);
+            Assinatura assinatura = ObterOuCriarGratis(empresaId);
+            if (assinatura.Plano.PrecoMensal <= 0) throw new DomainException("O plano atual não tem cobrança.");
+            if (assinatura.GatewayAssinaturaId != null) throw new DomainException("A fatura deste plano já foi gerada.");
+
+            Empresa empresa = _empresas.ObterPorId(empresaId) ?? throw new DomainException("Empresa não encontrada.");
+            AssinaturaNoGateway gateway = _cobranca.Criar(empresa, assinatura.Plano, assinatura.Id);
+            AplicarGateway(assinatura, gateway);
+            _repository.Salvar();
+            return ParaDto(assinatura, empresaId, gateway.LinkPagamento);
         }
 
         public LerAssinaturaDto Cancelar(Guid empresaId, Guid usuarioId)
@@ -187,6 +237,25 @@ namespace Perg.Api.Applications.Services
             return assinatura;
         }
 
+        // Plano que a loja pode escolher sozinha (ativo e com preço definido)
+        private Plano PlanoAssinavel(Guid planoId)
+        {
+            Plano plano = _repository.ObterPlano(planoId) ?? throw new DomainException("Plano não encontrado.");
+            if (!plano.Ativo) throw new DomainException("Este plano não está mais disponível.");
+            if (plano.SobConsulta)
+            {
+                throw new DomainException($"O plano {plano.Nome} é contratado com o comercial do Perg. Fale com a gente para montar a proposta.");
+            }
+            return plano;
+        }
+
+        private static void AplicarGateway(Assinatura assinatura, AssinaturaNoGateway gateway)
+        {
+            assinatura.Gateway = gateway.Gateway;
+            assinatura.GatewayAssinaturaId = gateway.IdNoGateway;
+            assinatura.ProximoVencimento = gateway.ProximoVencimento;
+        }
+
         private void ExigirAdmin(Guid usuarioId) => PermissaoAdmin.Exigir(_usuarios, usuarioId, "Só o administrador da empresa pode mudar o plano.");
 
         private string? LinkPendente(Assinatura assinatura)
@@ -220,7 +289,8 @@ namespace Perg.Api.Applications.Services
                 Status = StatusAssinatura.Texto(a.Status),
                 ProximoVencimento = a.ProximoVencimento,
                 PedidosNoMes = _limites.PedidosNoMes(empresaId),
-                LinkPagamento = link
+                LinkPagamento = link,
+                CobrancaPendente = a.Plano.PrecoMensal > 0 && a.GatewayAssinaturaId == null
             };
         }
 
@@ -229,7 +299,9 @@ namespace Perg.Api.Applications.Services
             Id = p.Id,
             Nome = p.Nome,
             PrecoMensal = p.PrecoMensal,
-            LimitePedidosMes = p.LimitePedidosMes
+            LimitePedidosMes = p.LimitePedidosMes,
+            Codigo = p.Codigo,
+            SobConsulta = p.SobConsulta
         };
     }
 }

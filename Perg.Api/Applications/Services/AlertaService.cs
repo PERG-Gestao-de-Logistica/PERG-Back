@@ -115,6 +115,8 @@ namespace Perg.Api.Applications.Services
         // ===================== Regras (rodam a cada minuto) =====================
         private record Condicao(string Chave, SeveridadeAlerta Severidade, string Titulo, string Descricao, string Origem, int? EmpresasAfetadas);
 
+        private const string PrefixoTeste = "teste_";
+
         public void Avaliar()
         {
             List<Condicao> condicoes = CondicoesAtuais();
@@ -155,8 +157,9 @@ namespace Perg.Api.Applications.Services
                 alerta.AtualizadoEm = agora;
             }
 
-            // A condição sumiu: resolve sozinho
-            foreach (Alerta alerta in abertos.Where(a => condicoes.All(c => c.Chave != a.Chave)))
+            // A condição sumiu: resolve sozinho. Alertas de teste (chave "teste_...", criados direto no banco)
+            // não vêm de nenhuma regra, então só saem quando alguém resolve pela tela.
+            foreach (Alerta alerta in abertos.Where(a => !a.Chave.StartsWith(PrefixoTeste) && condicoes.All(c => c.Chave != a.Chave)))
             {
                 alerta.Status = StatusAlerta.Resolvido;
                 alerta.ResolvidoEm = agora;

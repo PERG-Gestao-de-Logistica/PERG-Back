@@ -13,11 +13,13 @@ namespace Perg.Api.Controllers
     {
         private readonly EmpresaService _service;
         private readonly TabelaValoresService _tabelaValores;
+        private readonly AssinaturaService _assinaturas;
 
-        public EmpresasController(EmpresaService service, TabelaValoresService tabelaValores)
+        public EmpresasController(EmpresaService service, TabelaValoresService tabelaValores, AssinaturaService assinaturas)
         {
             _service = service;
             _tabelaValores = tabelaValores;
+            _assinaturas = assinaturas;
         }
 
         [HttpPost("cadastrar")]
@@ -25,7 +27,10 @@ namespace Perg.Api.Controllers
         {
             try
             {
+                // Plano inválido ou sob consulta: recusa antes de criar a empresa
+                Domains.Plano plano = _assinaturas.ValidarPlanoCadastro(dto.PlanoId);
                 LerEmpresaDto empresa = _service.Cadastrar(dto);
+                _assinaturas.IniciarNoCadastro(empresa.Id, plano);
                 return StatusCode(201, new { mensagem = "Empresa cadastrada com sucesso!", empresa });
             }
             catch (DomainException ex)

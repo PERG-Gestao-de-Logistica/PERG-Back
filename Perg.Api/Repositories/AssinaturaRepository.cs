@@ -17,7 +17,7 @@ namespace Perg.Api.Repositories
 
         public List<Plano> ListarPlanosAtivos()
         {
-            return _context.Planos.AsNoTracking().Where(p => p.Ativo).OrderBy(p => p.PrecoMensal).ToList();
+            return _context.Planos.AsNoTracking().Where(p => p.Ativo).OrderBy(p => p.Ordem).ThenBy(p => p.PrecoMensal).ToList();
         }
 
         public Plano? ObterPlano(Guid id)
@@ -27,7 +27,12 @@ namespace Perg.Api.Repositories
 
         public Plano? ObterPlanoGratis()
         {
-            return _context.Planos.Where(p => p.Ativo && p.PrecoMensal == 0).OrderBy(p => p.CriadoEm).FirstOrDefault();
+            // O Demo é o plano sem cobrança; Enterprise também tem preço 0, mas é sob consulta
+            return _context.Planos
+                .Where(p => p.Ativo && p.PrecoMensal == 0 && !p.SobConsulta)
+                .OrderByDescending(p => p.Codigo == PlanosPadrao.CodigoDemo)
+                .ThenBy(p => p.CriadoEm)
+                .FirstOrDefault();
         }
 
         public void GarantirPlanos(IEnumerable<Plano> padrao)

@@ -6,6 +6,8 @@ namespace Perg.Api.DTOs.AssinaturasDto
         public string Nome { get; set; } = string.Empty;
         public decimal PrecoMensal { get; set; }
         public int? LimitePedidosMes { get; set; }   // null = ilimitado
+        public string? Codigo { get; set; }          // standard, professional, enterprise, demo
+        public bool SobConsulta { get; set; }        // Enterprise: falar com o comercial
     }
 
     public class LerAssinaturaDto
@@ -15,6 +17,8 @@ namespace Perg.Api.DTOs.AssinaturasDto
         public DateOnly? ProximoVencimento { get; set; }
         public int PedidosNoMes { get; set; }
         public string? LinkPagamento { get; set; }                  // fatura em aberto (boleto/Pix/cartão)
+        // Plano pago sem fatura no Asaas (o Asaas falhou no cadastro): o painel oferece "Gerar fatura"
+        public bool CobrancaPendente { get; set; }
     }
 
     public class TrocarPlanoDto

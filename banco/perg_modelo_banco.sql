@@ -27,6 +27,9 @@ CREATE TABLE planos (
     nome                varchar(50)   NOT NULL UNIQUE,
     preco_mensal        numeric(10,2) NOT NULL CHECK (preco_mensal >= 0),
     limite_pedidos_mes  integer,                          -- NULL = ilimitado
+    codigo              varchar(20)   UNIQUE,             -- standard, professional, enterprise, demo
+    sob_consulta        boolean       NOT NULL DEFAULT false,  -- Enterprise: contratado com o comercial
+    ordem               smallint      NOT NULL DEFAULT 0, -- ordem dos cards na tela
     ativo               boolean       NOT NULL DEFAULT true,
     criado_em           timestamptz   NOT NULL DEFAULT now()
 );

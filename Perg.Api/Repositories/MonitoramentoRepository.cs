@@ -108,7 +108,7 @@ namespace Perg.Api.Repositories
 
         public (string Nome, decimal Preco, int? Limite)? PlanoGratis() =>
             _context.Planos.AsNoTracking()
-                .Where(p => p.Ativo && p.PrecoMensal == 0)
+                .Where(p => p.Ativo && p.PrecoMensal == 0 && !p.SobConsulta)
                 .OrderBy(p => p.CriadoEm)
                 .Select(p => new { p.Nome, p.PrecoMensal, p.LimitePedidosMes })
                 .AsEnumerable()

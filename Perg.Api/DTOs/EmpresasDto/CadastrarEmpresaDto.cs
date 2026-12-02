@@ -24,6 +24,9 @@ namespace Perg.Api.DTOs.EmpresasDto
         public bool UsaMoto { get; set; }
         public bool UsaVanCaminhao { get; set; }
 
+        // Plano escolhido no cadastro (GET /api/Planos); vazio = Demo
+        public Guid? PlanoId { get; set; }
+
         public CadastrarResponsavelDto Responsavel { get; set; } = new();
         public CadastrarEnderecoDto Endereco { get; set; } = new();
     }

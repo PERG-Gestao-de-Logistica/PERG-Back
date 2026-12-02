@@ -13,6 +13,15 @@ public partial class Plano
 
     public int? LimitePedidosMes { get; set; }
 
+    // Identificador fixo usado pelo front (standard, professional, enterprise, demo); null = plano antigo
+    public string? Codigo { get; set; }
+
+    // Enterprise: preço negociado com o comercial, não dá para assinar sozinho
+    public bool SobConsulta { get; set; }
+
+    // Ordem dos cards na tela
+    public short Ordem { get; set; }
+
     public bool Ativo { get; set; }
 
     public DateTime CriadoEm { get; set; }

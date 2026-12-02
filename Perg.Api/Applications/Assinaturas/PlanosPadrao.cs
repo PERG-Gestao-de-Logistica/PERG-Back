@@ -2,26 +2,32 @@ using Perg.Api.Domains;
 
 namespace Perg.Api.Applications.Assinaturas
 {
-    // Preços e limites são um ponto de partida: ajuste direto na tabela planos.
+    // Mesmos planos da landing page + Demo (grátis e sem limite, usado nas demonstrações).
+    // Só entra num banco vazio; num banco existente, a migração 2026-12-02_planos.sql faz a troca.
     public static class PlanosPadrao
     {
+        public const string CodigoDemo = "demo";
+
         public static List<Plano> Criar()
         {
             return
             [
-                Novo("Grátis", 0m, 50),
-                Novo("Essencial", 149.90m, 600),
-                Novo("Profissional", 349.90m, 3000),
-                Novo("Empresarial", 799.90m, null)
+                Novo("Standard", "standard", 299m, 500, false, 1),
+                Novo("Professional", "professional", 699m, 5000, false, 2),
+                Novo("Enterprise", "enterprise", 0m, null, true, 3),
+                Novo("Demo", CodigoDemo, 0m, null, false, 4)
             ];
         }
 
-        private static Plano Novo(string nome, decimal preco, int? limite) => new()
+        private static Plano Novo(string nome, string codigo, decimal preco, int? limite, bool sobConsulta, short ordem) => new()
         {
             Id = Guid.CreateVersion7(),
             Nome = nome,
+            Codigo = codigo,
             PrecoMensal = preco,
             LimitePedidosMes = limite,
+            SobConsulta = sobConsulta,
+            Ordem = ordem,
             Ativo = true
         };
     }

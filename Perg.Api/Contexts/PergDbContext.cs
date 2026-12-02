@@ -1075,6 +1075,11 @@ public partial class PergDbContext : DbContext
             entity.Property(e => e.PrecoMensal)
                 .HasPrecision(10, 2)
                 .HasColumnName("preco_mensal");
+            entity.Property(e => e.Codigo)
+                .HasMaxLength(20)
+                .HasColumnName("codigo");
+            entity.Property(e => e.SobConsulta).HasColumnName("sob_consulta");
+            entity.Property(e => e.Ordem).HasColumnName("ordem");
         });
 
         modelBuilder.Entity<PosicaoEntregador>(entity =>
