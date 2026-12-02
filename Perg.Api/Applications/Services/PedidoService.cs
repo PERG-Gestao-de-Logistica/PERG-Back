@@ -385,6 +385,11 @@ namespace Perg.Api.Applications.Services
                 throw new DomainException("Peso não pode ser negativo.");
             }
 
+            if (dto.ValorDeclarado < 0)
+            {
+                throw new DomainException("O valor declarado não pode ser negativo.");
+            }
+
             if (dto.Volumes < 1)
             {
                 throw new DomainException("O pedido precisa ter pelo menos 1 volume.");
@@ -424,6 +429,7 @@ namespace Perg.Api.Applications.Services
             pedido.JanelaInicio = dto.JanelaInicio?.UtcDateTime;
             pedido.JanelaFim = dto.JanelaFim?.UtcDateTime;
             pedido.PesoKg = dto.PesoKg;
+            pedido.ValorDeclarado = dto.ValorDeclarado;
             pedido.Volumes = dto.Volumes;
             pedido.Observacoes = dto.Observacoes;
         }
@@ -585,6 +591,7 @@ namespace Perg.Api.Applications.Services
                 JanelaInicio = pedido.JanelaInicio,
                 JanelaFim = pedido.JanelaFim,
                 PesoKg = pedido.PesoKg,
+                ValorDeclarado = pedido.ValorDeclarado,
                 Volumes = pedido.Volumes,
                 Observacoes = pedido.Observacoes,
                 TokenRastreamento = pedido.TokenRastreamento,

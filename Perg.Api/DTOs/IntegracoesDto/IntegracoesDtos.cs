@@ -33,6 +33,7 @@ namespace Perg.Api.DTOs.IntegracoesDto
         public DateTimeOffset? JanelaInicio { get; set; }
         public DateTimeOffset? JanelaFim { get; set; }
         public decimal PesoKg { get; set; }
+        public decimal? ValorDeclarado { get; set; }
         public int Volumes { get; set; } = 1;
         public string? Observacoes { get; set; }
     }

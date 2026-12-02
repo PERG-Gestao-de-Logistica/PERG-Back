@@ -61,6 +61,7 @@ namespace Perg.Api.Applications.Services
                 JanelaInicio = dto.JanelaInicio,
                 JanelaFim = dto.JanelaFim,
                 PesoKg = dto.PesoKg,
+                ValorDeclarado = dto.ValorDeclarado,
                 Volumes = dto.Volumes,
                 Observacoes = dto.Observacoes
             };
@@ -82,6 +83,8 @@ namespace Perg.Api.Applications.Services
 
         public LerPedidoIntegracaoDto CancelarPedido(string idExterno, CancelarPedidoIntegracaoDto dto)
         {
+            // Pedido inexistente responde 404, igual à consulta
+            _ = _pedidos.ObterPorIdExterno(idExterno) ?? throw new KeyNotFoundException("Pedido não encontrado.");
             Pedido pedido = _pedidos.CancelarPorIntegracao(idExterno, dto.Motivo);
             return ParaDto(pedido, LinkRastreio(pedido));
         }

@@ -62,6 +62,9 @@ public partial class Pedido
 
     public decimal PesoKg { get; set; }
 
+    // Valor da mercadoria informado pela loja (seguro/conferência); opcional
+    public decimal? ValorDeclarado { get; set; }
+
     public int Volumes { get; set; }
 
     public string TokenRastreamento { get; set; } = null!;

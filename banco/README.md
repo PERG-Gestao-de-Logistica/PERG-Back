@@ -20,6 +20,7 @@ Rode, em ordem, só os arquivos de `migracoes/` com data posterior à criação 
 | `2026-11-25_origens.sql` | Tabela `origens` (pontos de coleta) |
 | `2026-11-26_valores_veiculo.sql` | Tabela `empresa_valores_veiculo` (valores pagos por veículo) |
 | `2026-12-01_alertas.sql` | Tabelas `alertas` e `alerta_eventos` (alertas do backoffice) |
+| `2026-12-02_valor_declarado.sql` | Coluna `valor_declarado` nos pedidos |
 
 Na dúvida, apague o banco `perg` (botão direito → Delete (Force)), crie de novo e rode o script completo.
 

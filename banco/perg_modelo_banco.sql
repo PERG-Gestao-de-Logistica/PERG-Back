@@ -355,6 +355,7 @@ CREATE TABLE pedidos (
     janela_inicio             timestamptz,
     janela_fim                timestamptz,
     peso_kg                   numeric(8,2) NOT NULL DEFAULT 0 CHECK (peso_kg >= 0),
+    valor_declarado           numeric(12,2) CHECK (valor_declarado >= 0),  -- valor da mercadoria (opcional)
     volumes                   integer      NOT NULL DEFAULT 1 CHECK (volumes > 0),
     token_rastreamento        varchar(64)  NOT NULL UNIQUE,   -- código aleatório do link do cliente
     token_expira_em           timestamptz,

@@ -35,6 +35,7 @@ namespace Perg.Api.DTOs.PedidosDto
         public DateTime? JanelaInicio { get; set; }
         public DateTime? JanelaFim { get; set; }
         public decimal PesoKg { get; set; }
+        public decimal? ValorDeclarado { get; set; }
         public int Volumes { get; set; }
         public string? Observacoes { get; set; }
 

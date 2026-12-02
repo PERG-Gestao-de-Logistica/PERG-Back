@@ -1015,6 +1015,9 @@ public partial class PergDbContext : DbContext
             entity.Property(e => e.PesoKg)
                 .HasPrecision(8, 2)
                 .HasColumnName("peso_kg");
+            entity.Property(e => e.ValorDeclarado)
+                .HasPrecision(12, 2)
+                .HasColumnName("valor_declarado");
             entity.Property(e => e.Referencia)
                 .HasMaxLength(255)
                 .HasColumnName("referencia");

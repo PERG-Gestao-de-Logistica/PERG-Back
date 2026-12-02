@@ -65,6 +65,10 @@ namespace Perg.Api.Controllers
             {
                 return Ok(new { mensagem = "Pedido cancelado.", pedido = _service.CancelarPedido(idExterno, dto) });
             }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { mensagem = ex.Message });
+            }
             catch (DomainException ex)
             {
                 return BadRequest(new { mensagem = ex.Message });
