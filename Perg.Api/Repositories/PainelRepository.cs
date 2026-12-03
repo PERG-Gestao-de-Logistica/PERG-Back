@@ -15,6 +15,6 @@ namespace Perg.Api.Repositories
         public int ContarPedidosDesde(DateTime desdeUtc) => _context.Pedidos.Count(p => p.CriadoEm >= desdeUtc);
         public bool ExistePedido() => _context.Pedidos.Any();
         public bool ExisteOrigem() => _context.Origens.Any();
-        public bool ExisteFavorito() => _context.EmpresaFavoritos.Any();
+        public bool ExisteRota() => _context.Rotas.Any();
     }
 }

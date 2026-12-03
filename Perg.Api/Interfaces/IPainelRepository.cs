@@ -6,6 +6,6 @@ namespace Perg.Api.Interfaces
         int ContarPedidosDesde(DateTime desdeUtc);
         bool ExistePedido();
         bool ExisteOrigem();
-        bool ExisteFavorito();
+        bool ExisteRota();
     }
 }

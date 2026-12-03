@@ -20,8 +20,9 @@ namespace Perg.Api.DTOs.PainelDto
     {
         public bool ContaCriada { get; set; } = true;
         public bool PontoColetaCadastrado { get; set; }
-        public bool EntregadorFavorito { get; set; }
         public bool PedidoCriado { get; set; }
+        // Já roteirizou ao menos uma vez (existe rota): fecha os primeiros passos
+        public bool RotaCriada { get; set; }
     }
 
     public class RotaHojeDto

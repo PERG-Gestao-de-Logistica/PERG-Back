@@ -46,8 +46,8 @@ namespace Perg.Api.Applications.Services
                 PrimeirosPassos = new PrimeirosPassosDto
                 {
                     PontoColetaCadastrado = _painelRepository.ExisteOrigem(),
-                    EntregadorFavorito = _painelRepository.ExisteFavorito(),
-                    PedidoCriado = _painelRepository.ExistePedido()
+                    PedidoCriado = _painelRepository.ExistePedido(),
+                    RotaCriada = _painelRepository.ExisteRota()
                 },
                 PedidosHoje = _painelRepository.ContarPedidosDesde(inicioDoDiaUtc),
                 RotasAtivas = rotas.Count(r => r.Status is StatusRota.Ofertada or StatusRota.Aceita or StatusRota.EmAndamento),
