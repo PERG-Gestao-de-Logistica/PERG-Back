@@ -240,7 +240,7 @@ CREATE TABLE entregadores (
     criado_em            timestamptz  NOT NULL DEFAULT now(),
     atualizado_em        timestamptz  NOT NULL DEFAULT now(),
     CONSTRAINT ck_entregadores_ativo
-        CHECK (status <> 'ativo' OR (termos_aceitos_em IS NOT NULL AND telefone_confirmado))
+        CHECK (status <> 'ativo' OR termos_aceitos_em IS NOT NULL)   -- celular confirmado deixou de ser exigido (04/12)
 );
 
 CREATE TABLE veiculos (

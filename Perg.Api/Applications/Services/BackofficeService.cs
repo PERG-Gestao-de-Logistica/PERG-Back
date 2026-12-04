@@ -323,14 +323,13 @@ namespace Perg.Api.Applications.Services
             return ParaDto(documento);
         }
 
-        // Regras para aprovar: selfie e documento com foto sempre; CNH para moto/carro/van/caminhão; CRLV quando há placa.
-        // Nada pendente ou rejeitado, nada vencido.
+        // Regras para aprovar: selfie e documento com foto sempre; CNH para moto/carro/van/caminhão
+        // (bike aceita CNH ou RG); CRLV quando há placa. Nada pendente ou rejeitado, nada vencido.
+        // Confirmação de celular e de e-mail não entram: o SMS ainda não está em produção (decisão de 04/12).
         private static List<string> Pendencias(Entregador e)
         {
             var pendencias = new List<string>();
 
-            // O banco exige celular confirmado para ficar ativo (ck_entregadores_ativo); o entregador confirma pelo app
-            if (!e.TelefoneConfirmado) pendencias.Add("celular confirmado pelo entregador (código por SMS)");
             List<DocumentoEntregador> docs = e.DocumentosEntregador.ToList();
             DateOnly hoje = DateOnly.FromDateTime(DateTime.UtcNow);
 

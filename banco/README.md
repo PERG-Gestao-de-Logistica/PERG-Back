@@ -22,6 +22,7 @@ Rode, em ordem, só os arquivos de `migracoes/` com data posterior à criação 
 | `2026-12-01_alertas.sql` | Tabelas `alertas` e `alerta_eventos` (alertas do backoffice) |
 | `2026-12-02_valor_declarado.sql` | Coluna `valor_declarado` nos pedidos |
 | `2026-12-02_planos.sql` | Planos Standard, Professional, Enterprise e Demo (os antigos são desativados) |
+| `2026-12-04_entregador_sem_confirmacao.sql` | Entregador pode ficar ativo sem confirmar o celular |
 
 Na dúvida, apague o banco `perg` (botão direito → Delete (Force)), crie de novo e rode o script completo.
 
