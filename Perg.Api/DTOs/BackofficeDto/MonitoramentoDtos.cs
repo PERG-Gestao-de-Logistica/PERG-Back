@@ -210,4 +210,70 @@ namespace Perg.Api.DTOs.BackofficeDto
         public List<PedidoBuscaDto> Pedidos { get; set; } = new();
         public List<EmpresaBuscaDto> Empresas { get; set; } = new();
     }
+
+    // ===== Empresas (GET /api/backoffice/empresas e /empresas/resumo) =====
+    public class FiltroEmpresasBackofficeDto
+    {
+        public string? Busca { get; set; }        // nome fantasia, razão social, CNPJ ou e-mail
+        public string? Status { get; set; }       // Ativa | Suspensa | Cancelada (vazio = todas)
+        public string? Plano { get; set; }        // código do plano: standard, professional, enterprise, demo
+        public string? Ordem { get; set; }        // pedidos (padrão) | uso | requisicoes | nome | recentes
+        public int Pagina { get; set; } = 1;
+        public int TamanhoPagina { get; set; } = 20;
+    }
+
+    public class EmpresaBackofficeDto
+    {
+        public Guid Id { get; set; }
+        public string NomeFantasia { get; set; } = string.Empty;
+        public string RazaoSocial { get; set; } = string.Empty;
+        public string Cnpj { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string? Cidade { get; set; }       // do ponto de coleta padrão
+        public string? Uf { get; set; }
+        public string Status { get; set; } = string.Empty;           // Ativa | Suspensa | Cancelada
+        public DateTime CriadoEm { get; set; }
+
+        // Plano e assinatura
+        public string Plano { get; set; } = string.Empty;
+        public string? PlanoCodigo { get; set; }
+        public decimal PrecoMensal { get; set; }
+        public bool SobConsulta { get; set; }
+        public int? LimitePedidosMes { get; set; }                   // null = ilimitado
+        public string AssinaturaStatus { get; set; } = string.Empty; // Ativa | Inadimplente | SemAssinatura
+        public DateOnly? ProximoVencimento { get; set; }
+
+        // Uso
+        public int PedidosHoje { get; set; }
+        public int PedidosMes { get; set; }
+        public int PedidosTotal { get; set; }
+        public int? UsoPlanoPercentual { get; set; }                 // pedidos do mês / limite; null = ilimitado
+        public int Requisicoes24h { get; set; }                      // chamadas à API (token da loja ou chave de API)
+        public DateTime? UltimoPedidoEm { get; set; }
+    }
+
+    public class EmpresasPorPlanoDto
+    {
+        public string Plano { get; set; } = string.Empty;
+        public string? Codigo { get; set; }
+        public int Empresas { get; set; }
+    }
+
+    // KPIs da tela de empresas: totais de todas as lojas
+    public class ResumoEmpresasBackofficeDto
+    {
+        public int TotalEmpresas { get; set; }
+        public int Ativas { get; set; }
+        public int Suspensas { get; set; }
+        public int Canceladas { get; set; }
+        public int NovasNoMes { get; set; }
+        public int Inadimplentes { get; set; }
+        public int PedidosHoje { get; set; }
+        public int PedidosMes { get; set; }
+        public int PedidosTotal { get; set; }
+        public int Requisicoes24h { get; set; }
+        // Soma dos planos pagos das assinaturas em dia (Enterprise sob consulta fica de fora)
+        public decimal ReceitaMensalEstimada { get; set; }
+        public List<EmpresasPorPlanoDto> PorPlano { get; set; } = new();
+    }
 }

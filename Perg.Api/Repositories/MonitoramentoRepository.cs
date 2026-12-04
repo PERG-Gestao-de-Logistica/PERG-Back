@@ -122,6 +122,41 @@ namespace Perg.Api.Repositories
                 .Select(g => new { g.Key, Total = g.Count() })
                 .ToDictionary(x => x.Key, x => x.Total);
 
+        public List<EmpresaListagem> TodasEmpresas() =>
+            _context.Empresas.IgnoreQueryFilters().AsNoTracking()
+                .Select(e => new
+                {
+                    e.Id, e.NomeFantasia, e.RazaoSocial, e.Cnpj, e.Email, e.Status, e.CriadoEm,
+                    Origem = _context.Origens.IgnoreQueryFilters()
+                        .Where(o => o.EmpresaId == e.Id)
+                        .OrderByDescending(o => o.Padrao)
+                        .Select(o => new { o.Cidade, o.Uf })
+                        .FirstOrDefault()
+                })
+                .AsEnumerable()
+                .Select(e => new EmpresaListagem(e.Id, e.NomeFantasia, e.RazaoSocial, e.Cnpj, e.Email,
+                    (short)e.Status, e.CriadoEm, e.Origem?.Cidade, e.Origem?.Uf))
+                .ToList();
+
+        public List<AssinaturaListagem> AssinaturasVigentesComPlano() =>
+            _context.Assinaturas.IgnoreQueryFilters().AsNoTracking()
+                .Where(a => a.Status != 3)
+                .Select(a => new
+                {
+                    a.EmpresaId, a.Status, a.ProximoVencimento, a.Plano.Nome, a.Plano.Codigo,
+                    a.Plano.PrecoMensal, a.Plano.LimitePedidosMes, a.Plano.SobConsulta
+                })
+                .AsEnumerable()
+                .Select(a => new AssinaturaListagem(a.EmpresaId, a.Status, a.ProximoVencimento, a.Nome, a.Codigo,
+                    a.PrecoMensal, a.LimitePedidosMes, a.SobConsulta))
+                .ToList();
+
+        public Dictionary<Guid, (int Total, DateTime Ultimo)> PedidosTotaisPorEmpresa() =>
+            _context.Pedidos.IgnoreQueryFilters().AsNoTracking()
+                .GroupBy(p => p.EmpresaId)
+                .Select(g => new { g.Key, Total = g.Count(), Ultimo = g.Max(p => p.CriadoEm) })
+                .ToDictionary(x => x.Key, x => (x.Total, x.Ultimo));
+
         public List<Guid> EmpresasComWebhookFalhando(DateTime desde) =>
             _context.WebhookEntregas.IgnoreQueryFilters().AsNoTracking()
                 .Where(w => w.Status == StatusWebhookEntrega.Falhou && w.CriadoEm >= desde)

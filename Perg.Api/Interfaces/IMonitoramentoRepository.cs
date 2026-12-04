@@ -28,5 +28,16 @@ namespace Perg.Api.Interfaces
         (string Nome, decimal Preco, int? Limite)? PlanoGratis();
         Dictionary<Guid, int> PedidosPorEmpresa(DateTime de, DateTime ate);
         List<Guid> EmpresasComWebhookFalhando(DateTime desde);
+
+        // Tela de empresas do backoffice (todas, de qualquer status)
+        List<EmpresaListagem> TodasEmpresas();
+        List<AssinaturaListagem> AssinaturasVigentesComPlano();
+        Dictionary<Guid, (int Total, DateTime Ultimo)> PedidosTotaisPorEmpresa();
     }
+
+    public record EmpresaListagem(Guid Id, string NomeFantasia, string RazaoSocial, string Cnpj, string Email,
+        short Status, DateTime CriadoEm, string? Cidade, string? Uf);
+
+    public record AssinaturaListagem(Guid EmpresaId, short Status, DateOnly? Vencimento, string Plano, string? Codigo,
+        decimal Preco, int? Limite, bool SobConsulta);
 }

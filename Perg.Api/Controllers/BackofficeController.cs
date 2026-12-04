@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Perg.Api.Applications.Autenticacao;
 using Perg.Api.Applications.Services;
 using Perg.Api.Domains.Enums;
+using Perg.Api.DTOs;
 using Perg.Api.DTOs.BackofficeDto;
 using Perg.Api.Exceptions;
 using Microsoft.AspNetCore.RateLimiting;
@@ -152,6 +153,21 @@ namespace Perg.Api.Controllers
         public ActionResult<EmpresasAtencaoDto> ObterEmpresasAtencao()
         {
             return Ok(_monitoramento.ObterEmpresasAtencao());
+        }
+
+        // Tela de empresas: todas as lojas com plano, assinatura, pedidos (hoje, mês, total), uso do plano e requisições 24 h.
+        // ?busca=&status=Ativa|Suspensa|Cancelada&plano=standard|professional|enterprise|demo&ordem=pedidos|uso|requisicoes|nome|recentes&pagina=&tamanhoPagina=
+        [HttpGet("empresas")]
+        public ActionResult<ListaPaginadaDto<EmpresaBackofficeDto>> ListarEmpresas([FromQuery] FiltroEmpresasBackofficeDto filtro)
+        {
+            return Ok(_monitoramento.ListarEmpresas(filtro));
+        }
+
+        // KPIs da tela de empresas: totais de empresas, pedidos (hoje, mês, total), requisições 24 h, receita estimada e empresas por plano
+        [HttpGet("empresas/resumo")]
+        public ActionResult<ResumoEmpresasBackofficeDto> ObterResumoEmpresas()
+        {
+            return Ok(_monitoramento.ObterResumoEmpresas());
         }
 
         // Barra de busca do cabeçalho: pedidos de todas as lojas (número, id externo, cliente ou id) e empresas (nome ou CNPJ)

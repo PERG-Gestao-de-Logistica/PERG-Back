@@ -2,6 +2,8 @@ using System.Diagnostics;
 using Confluent.Kafka;
 using Perg.Api.Applications.Eventos;
 using Perg.Api.Applications.Monitoramento;
+using Perg.Api.Domains.Enums;
+using Perg.Api.DTOs;
 using Perg.Api.DTOs.BackofficeDto;
 using Perg.Api.Interfaces;
 using StackExchange.Redis;
@@ -352,6 +354,140 @@ namespace Perg.Api.Applications.Services
             TimeZoneInfo fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
             DateTime local = TimeZoneInfo.ConvertTimeFromUtc(agoraUtc, fuso);
             return TimeZoneInfo.ConvertTimeToUtc(new DateTime(local.Year, local.Month, 1, 0, 0, 0, DateTimeKind.Unspecified), fuso);
+        }
+
+        private static DateTime InicioDoDiaSaoPaulo(DateTime agoraUtc)
+        {
+            TimeZoneInfo fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+            DateTime local = TimeZoneInfo.ConvertTimeFromUtc(agoraUtc, fuso);
+            return TimeZoneInfo.ConvertTimeToUtc(local.Date, fuso);
+        }
+
+        // ===================== Empresas (lista completa e KPIs) =====================
+        // Junta numa linha por empresa: plano/assinatura, pedidos (hoje, mês, total), uso do limite e requisições 24 h.
+        private List<EmpresaBackofficeDto> MontarEmpresas(DateTime agora)
+        {
+            DateTime inicioMes = InicioDoMesSaoPaulo(agora);
+            DateTime inicioDia = InicioDoDiaSaoPaulo(agora);
+
+            var assinaturas = _repository.AssinaturasVigentesComPlano().GroupBy(a => a.EmpresaId).ToDictionary(g => g.Key, g => g.First());
+            var gratis = _repository.PlanoGratis();
+            var hoje = _repository.PedidosPorEmpresa(inicioDia, agora.AddMinutes(1));
+            var mes = _repository.PedidosPorEmpresa(inicioMes, agora.AddMinutes(1));
+            var totais = _repository.PedidosTotaisPorEmpresa();
+
+            var requisicoes = new Dictionary<Guid, int>();
+            foreach (var balde in _metricas.Consultar(agora.AddHours(-24)))
+                foreach (var (empresa, total) in balde.Empresas)
+                    requisicoes[empresa] = requisicoes.GetValueOrDefault(empresa) + total;
+
+            return _repository.TodasEmpresas().Select(e =>
+            {
+                bool temAssinatura = assinaturas.TryGetValue(e.Id, out var a);
+                int? limite = temAssinatura ? a!.Limite : gratis?.Limite;
+                int noMes = mes.GetValueOrDefault(e.Id);
+                bool temPedidos = totais.TryGetValue(e.Id, out var total);
+
+                return new EmpresaBackofficeDto
+                {
+                    Id = e.Id,
+                    NomeFantasia = e.NomeFantasia,
+                    RazaoSocial = e.RazaoSocial,
+                    Cnpj = e.Cnpj,
+                    Email = e.Email,
+                    Cidade = e.Cidade,
+                    Uf = e.Uf,
+                    Status = ((StatusEmpresa)e.Status).ToString(),
+                    CriadoEm = e.CriadoEm,
+                    Plano = temAssinatura ? a!.Plano : gratis?.Nome ?? "Demo",
+                    PlanoCodigo = temAssinatura ? a!.Codigo : null,
+                    PrecoMensal = temAssinatura ? a!.Preco : 0,
+                    SobConsulta = temAssinatura && a!.SobConsulta,
+                    LimitePedidosMes = limite,
+                    AssinaturaStatus = !temAssinatura ? "SemAssinatura" : a!.Status == 2 ? "Inadimplente" : "Ativa",
+                    ProximoVencimento = temAssinatura ? a!.Vencimento : null,
+                    PedidosHoje = hoje.GetValueOrDefault(e.Id),
+                    PedidosMes = noMes,
+                    PedidosTotal = temPedidos ? total.Total : 0,
+                    UsoPlanoPercentual = limite is > 0 ? (int)Math.Round(100.0 * noMes / limite.Value) : null,
+                    Requisicoes24h = requisicoes.GetValueOrDefault(e.Id),
+                    UltimoPedidoEm = temPedidos ? total.Ultimo : null
+                };
+            }).ToList();
+        }
+
+        public ListaPaginadaDto<EmpresaBackofficeDto> ListarEmpresas(FiltroEmpresasBackofficeDto filtro)
+        {
+            IEnumerable<EmpresaBackofficeDto> lista = MontarEmpresas(DateTime.UtcNow);
+
+            if (!string.IsNullOrWhiteSpace(filtro.Busca))
+            {
+                string termo = filtro.Busca.Trim();
+                string digitos = new string(termo.Where(char.IsLetterOrDigit).ToArray());
+                lista = lista.Where(e =>
+                    e.NomeFantasia.Contains(termo, StringComparison.OrdinalIgnoreCase)
+                    || e.RazaoSocial.Contains(termo, StringComparison.OrdinalIgnoreCase)
+                    || e.Email.Contains(termo, StringComparison.OrdinalIgnoreCase)
+                    || (digitos.Length >= 3 && e.Cnpj.Contains(digitos, StringComparison.OrdinalIgnoreCase)));
+            }
+            if (!string.IsNullOrWhiteSpace(filtro.Status))
+            {
+                lista = lista.Where(e => e.Status.Equals(filtro.Status.Trim(), StringComparison.OrdinalIgnoreCase));
+            }
+            if (!string.IsNullOrWhiteSpace(filtro.Plano))
+            {
+                lista = lista.Where(e => string.Equals(e.PlanoCodigo, filtro.Plano.Trim(), StringComparison.OrdinalIgnoreCase));
+            }
+
+            lista = (filtro.Ordem ?? "pedidos").Trim().ToLowerInvariant() switch
+            {
+                "nome" => lista.OrderBy(e => e.NomeFantasia, StringComparer.OrdinalIgnoreCase),
+                "recentes" => lista.OrderByDescending(e => e.CriadoEm),
+                "uso" => lista.OrderByDescending(e => e.UsoPlanoPercentual ?? -1).ThenByDescending(e => e.PedidosMes),
+                "requisicoes" => lista.OrderByDescending(e => e.Requisicoes24h),
+                _ => lista.OrderByDescending(e => e.PedidosMes).ThenBy(e => e.NomeFantasia, StringComparer.OrdinalIgnoreCase)
+            };
+
+            var filtradas = lista.ToList();
+            int pagina = Math.Max(1, filtro.Pagina);
+            int tamanho = Math.Clamp(filtro.TamanhoPagina, 1, 100);
+            return new ListaPaginadaDto<EmpresaBackofficeDto>
+            {
+                Itens = filtradas.Skip((pagina - 1) * tamanho).Take(tamanho).ToList(),
+                Total = filtradas.Count,
+                Pagina = pagina,
+                TamanhoPagina = tamanho
+            };
+        }
+
+        public ResumoEmpresasBackofficeDto ObterResumoEmpresas()
+        {
+            DateTime agora = DateTime.UtcNow;
+            DateTime inicioMes = InicioDoMesSaoPaulo(agora);
+            var empresas = MontarEmpresas(agora);
+
+            return new ResumoEmpresasBackofficeDto
+            {
+                TotalEmpresas = empresas.Count,
+                Ativas = empresas.Count(e => e.Status == nameof(StatusEmpresa.Ativa)),
+                Suspensas = empresas.Count(e => e.Status == nameof(StatusEmpresa.Suspensa)),
+                Canceladas = empresas.Count(e => e.Status == nameof(StatusEmpresa.Cancelada)),
+                NovasNoMes = empresas.Count(e => e.CriadoEm >= inicioMes),
+                Inadimplentes = empresas.Count(e => e.AssinaturaStatus == "Inadimplente"),
+                PedidosHoje = empresas.Sum(e => e.PedidosHoje),
+                PedidosMes = empresas.Sum(e => e.PedidosMes),
+                PedidosTotal = empresas.Sum(e => e.PedidosTotal),
+                Requisicoes24h = empresas.Sum(e => e.Requisicoes24h),
+                ReceitaMensalEstimada = empresas
+                    .Where(e => e.Status == nameof(StatusEmpresa.Ativa) && e.AssinaturaStatus == "Ativa" && !e.SobConsulta)
+                    .Sum(e => e.PrecoMensal),
+                PorPlano = empresas
+                    .Where(e => e.Status == nameof(StatusEmpresa.Ativa))
+                    .GroupBy(e => (e.Plano, e.PlanoCodigo))
+                    .Select(g => new EmpresasPorPlanoDto { Plano = g.Key.Plano, Codigo = g.Key.PlanoCodigo, Empresas = g.Count() })
+                    .OrderByDescending(p => p.Empresas)
+                    .ToList()
+            };
         }
 
         // ===================== Status dos serviços =====================
