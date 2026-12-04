@@ -644,11 +644,12 @@ namespace Perg.Api.Applications.Services
             try
             {
                 using var conteudo = new MemoryStream(new byte[] { 1 });
-                string chave = _arquivos.Salvar(conteudo, "saude", ".tmp");
+                // A extensão vai sem ponto e precisa ser uma das aceitas pelo armazenamento
+                string chave = _arquivos.Salvar(conteudo, "saude", "png");
                 _arquivos.Remover(chave);
                 resultado = new ServicoStatusDto { Servico = "Armazenamento", Status = "Online" };
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
             {
                 resultado = new ServicoStatusDto { Servico = "Armazenamento", Status = "Offline", Detalhe = ex.Message };
             }
